@@ -9,7 +9,37 @@ namespace PKNK_CNPM
 {
     public static class AGI_DB
     {
-        public static string PathDataBase = File.ReadAllText("FilePathDataBase.txt");
+        private static readonly string PathConfiguration = Path.GetFullPath("FilePathDataBase.txt");
+
+        public static string PathDataBase = File.ReadAllText(PathConfiguration).Trim();
+
+        public static void SetPathDataBase(string path)
+        {
+            string fullPath = Path.GetFullPath(path.Trim());
+            string temporaryPath = PathConfiguration + ".tmp";
+
+            try
+            {
+                File.WriteAllText(temporaryPath, fullPath);
+                if (File.Exists(PathConfiguration))
+                {
+                    File.Replace(temporaryPath, PathConfiguration, null);
+                }
+                else
+                {
+                    File.Move(temporaryPath, PathConfiguration);
+                }
+
+                PathDataBase = fullPath;
+            }
+            finally
+            {
+                if (File.Exists(temporaryPath))
+                {
+                    File.Delete(temporaryPath);
+                }
+            }
+        }
     }
 
     internal static class Program

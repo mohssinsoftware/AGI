@@ -238,17 +238,17 @@
             this.btnThemKH.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnThemKH.Font = new System.Drawing.Font("Segoe UI", 10.8F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(163)));
             this.btnThemKH.ForeColor = System.Drawing.Color.White;
-            this.btnThemKH.Image = global::PKNK_CNPM.Properties.Resources.add1;
-            this.btnThemKH.ImageAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            this.btnThemKH.Image = null;
             this.btnThemKH.Location = new System.Drawing.Point(1242, 49);
             this.btnThemKH.Margin = new System.Windows.Forms.Padding(3, 5, 3, 5);
             this.btnThemKH.Name = "btnThemKH";
-            this.btnThemKH.Padding = new System.Windows.Forms.Padding(10, 0, 0, 0);
+            this.btnThemKH.Padding = new System.Windows.Forms.Padding(0);
             this.btnThemKH.Size = new System.Drawing.Size(153, 68);
             this.btnThemKH.TabIndex = 40;
-            this.btnThemKH.Text = "    Ajouter";
-            this.btnThemKH.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            this.btnThemKH.Text = "Voir / réactiver";
+            this.btnThemKH.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             this.btnThemKH.UseVisualStyleBackColor = false;
+            this.btnThemKH.Click += new System.EventHandler(this.btnHistoriqueTrimester_Click);
             // 
             // label7
             // 
@@ -258,7 +258,7 @@
             this.label7.Name = "label7";
             this.label7.Size = new System.Drawing.Size(386, 54);
             this.label7.TabIndex = 9;
-            this.label7.Text = "Nouveau Trimestere";
+            this.label7.Text = "Nouveau trimestre";
             // 
             // FormArrTrimestere
             // 
@@ -268,7 +268,7 @@
             this.Controls.Add(this.panel4);
             this.Margin = new System.Windows.Forms.Padding(3, 5, 3, 5);
             this.Name = "FormArrTrimestere";
-            this.Text = "Nouveau Trimestere";
+            this.Text = "Nouveau trimestre";
             this.Load += new System.EventHandler(this.FormArrTrimestere_Load);
             this.panel2.ResumeLayout(false);
             this.panel6.ResumeLayout(false);

@@ -3,33 +3,84 @@ using System.Data;
 using System.Data.OleDb;
 using System.Drawing;
 using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows.Forms; 
+using System.Windows.Forms;
 
 namespace PKNK_CNPM.Forms
 {
     public partial class FormArrTrimestere : Form
     {
-        private OleDbConnection _connection;
-        private OleDbDataAdapter _dataAdapter;
-        private DataTable _dataTable;
-
         public FormArrTrimestere()
         {
             InitializeComponent();
             this.Icon = new Icon("AGI.ico");
-            InitializeDatabase();
+            ConfigureTrimesterActions();
         }
 
-        /****************************************************************************************************/
-        private void InitializeDatabase()
+        private void ConfigureTrimesterActions()
         {
-            string connectionString = @"Provider=Microsoft.Jet.OLEDB.4.0;Data Source="+ AGI_DB.PathDataBase + "";
-            _connection = new OleDbConnection(connectionString);
+            Label description = new Label
+            {
+                Dock = DockStyle.Fill,
+                Text = "Arrêtez le trimestre en cours ou choisissez une période archivée à réactiver.",
+                TextAlign = ContentAlignment.MiddleCenter,
+                ForeColor = Color.FromArgb(71, 85, 105),
+                Font = new Font("Segoe UI", 11F, FontStyle.Regular)
+            };
+
+            TableLayoutPanel buttonsLayout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Color.White
+            };
+            buttonsLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            buttonsLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+
+            StyleTrimesterButton(RunQuery, "Arrêter le trimestre");
+            StyleTrimesterButton(btnThemKH, "Voir / réactiver les trimestres");
+            buttonsLayout.Controls.Add(RunQuery, 0, 0);
+            buttonsLayout.Controls.Add(btnThemKH, 1, 0);
+
+            TableLayoutPanel contentLayout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 4,
+                Padding = new Padding(32),
+                BackColor = Color.White
+            };
+            contentLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            contentLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            contentLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48F));
+            contentLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 112F));
+            contentLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            contentLayout.Controls.Add(description, 0, 1);
+            contentLayout.Controls.Add(buttonsLayout, 0, 2);
+
+            LancerRequet.Controls.Clear();
+            LancerRequet.Controls.Add(contentLayout);
         }
 
+        private static void StyleTrimesterButton(Button button, string text)
+        {
+            button.Anchor = AnchorStyles.None;
+            button.AutoSize = false;
+            button.BackColor = Color.FromArgb(0, 150, 136);
+            button.Cursor = Cursors.Hand;
+            button.FlatStyle = FlatStyle.Flat;
+            button.FlatAppearance.BorderSize = 0;
+            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(0, 130, 118);
+            button.FlatAppearance.MouseDownBackColor = Color.FromArgb(0, 110, 100);
+            button.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+            button.ForeColor = Color.White;
+            button.Image = null;
+            button.Padding = new Padding(8);
+            button.Size = new Size(380, 76);
+            button.Text = text;
+            button.TextAlign = ContentAlignment.MiddleCenter;
+            button.UseVisualStyleBackColor = false;
+        }
 
         /****************************************************************************************************/
 
@@ -95,146 +146,84 @@ namespace PKNK_CNPM.Forms
 
         }
 
-        private void LancerNouvelleTrimester()
+        private void btnHistoriqueTrimester_Click(object sender, EventArgs e)
         {
-            try
+            using (FormHistoriqueTrimester historique = new FormHistoriqueTrimester())
             {
-
-            }
-            catch(Exception ex)
-            {
-                
+                historique.ShowDialog();
             }
         }
 
         private void RunQuery_Click(object sender, EventArgs e)
-        {   
-            string sourcePath = Path.GetFullPath(@"AGI_DB.mdb"); // Convert to absolute path
-            string directoryPath = Path.GetFullPath(@"Trimestere"); // Convert to absolute path
-            string destinationPath = Path.Combine(directoryPath, $"AGI_DB_{DateTime.Today:yyyyMMdd}.mdb");
-
-            try 
-            {   
-                Console.WriteLine($"Starting the duplication process...");
-
-                Console.WriteLine($"Source Path: {sourcePath}");
-                Console.WriteLine($"Destination Path: {destinationPath}");
-
-                if (!Directory.Exists(directoryPath))
-                {
-                    Console.WriteLine("Destination directory does not exist. Creating it...");
-                    Directory.CreateDirectory(directoryPath);
-                }
-
-                if (File.Exists(sourcePath))
-                {
-                    Console.WriteLine("Source database found. Proceeding to copy...");
-                    File.Copy(sourcePath, destinationPath, overwrite: true);
-                    Console.WriteLine("Database duplicated successfully!");
-                    InsertIntoHistorique($"AGI_DB_{DateTime.Today:yyyyMMdd}", DateTime.Today);
-                }
-                else
-                {
-                    Console.WriteLine("Source database file does not exist. Please check the source path.");
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("An error occurred while duplicating the database:");
-                Console.WriteLine(ex.Message);
-            }
-            finally
-            {
-                Console.WriteLine("Process completed. Press Enter to exit.");
-                Console.ReadLine();
-            }
-        }
-
-        private void InsertIntoHistorique(string Intitule, DateTime date)
         {
+            DialogResult confirmation = MessageBox.Show(
+                "La base active sera sauvegardée, puis les encaissements du trimestre seront archivés et retirés de l'ERP. " +
+                "Le cumul payé (loc.py) sera remis à zéro pour commencer un nouveau trimestre. Continuer ?",
+                "Arrêter le trimestre",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+            if (confirmation != DialogResult.Yes)
+            {
+                return;
+            }
+
+            string archivePath = null;
             try
             {
-                string insertQuery = "INSERT INTO Historique_Trimester ([Intitule], [date]) " +
-                                     "VALUES (@Intitule, @date)";
+                string databasePath = AGI_DB.PathDataBase.Trim();
+                archivePath = TrimesterArchiveManager.CreateArchiveCopy(databasePath, "Arrete");
+                string connectionString = "Provider=Microsoft.Jet.OLEDB.4.0;Data Source=" + databasePath + ";";
 
-                using (OleDbCommand cmd = new OleDbCommand(insertQuery, _connection))
-                {
-                    cmd.Parameters.AddWithValue("@Intitule", Intitule);
-                    cmd.Parameters.AddWithValue("@date", date);
-                    //Add more parameters as needed
-
-                    if (_connection.State != ConnectionState.Open)
-                    {
-                        _connection.Open(); // Open the connection
-                    }
-                    cmd.ExecuteNonQuery();
-                    UpdateMoiPayLoc();
-                    TruncateTables();
-                    MessageBox.Show("La nouvelle Trimestre Bien Ajouté dans l'historique de Trimester");
-                }
-            }
-            catch (Exception ex)
-            {
-                
-            }
-            finally
-            {
-                _connection.Close();
-            }
-        }
-
-        private void UpdateMoiPayLoc()
-        {
-            try
-            {
-
-                string updateQuery = "UPDATE loc SET [py] = 0 ";
-
-                using (OleDbCommand cmd = new OleDbCommand(updateQuery, _connection))
-                {
-                    if (_connection.State != ConnectionState.Open)
-                    {
-                        _connection.Open();
-                    }
-
-                    cmd.ExecuteNonQuery();
-                }
-            }
-            catch (Exception ex)
-            {
-               
-            }
-            finally
-            {
-                _connection.Close();
-            }
-        }
-
-        private void TruncateTables()
-        {
-            string[] tableNames = { "Encaissement", "loc_encs" };
-
-            try
-            {
-                using (OleDbConnection connection = new OleDbConnection("Provider=Microsoft.Jet.OLEDB.4.0;Data Source=AGI_DB.mdb"))
+                using (OleDbConnection connection = new OleDbConnection(connectionString))
                 {
                     connection.Open();
-                    foreach (var tableName in tableNames)
+                    using (OleDbTransaction transaction = connection.BeginTransaction())
                     {
-                        string alterTableQuery = $"DELETE FROM [{tableName}]";
-
-                        using (OleDbCommand command = new OleDbCommand(alterTableQuery, connection))
+                        try
                         {
-                            command.ExecuteNonQuery();
+                            ExecuteNonQuery(connection, transaction, "DELETE FROM [loc_encs]");
+                            ExecuteNonQuery(connection, transaction, "DELETE FROM [Encaissement]");
+                            ExecuteNonQuery(connection, transaction, "UPDATE [loc] SET [py] = 0");
+                            ExecuteNonQuery(connection, transaction,
+                                "INSERT INTO [Historique_Trimester] ([Intitule], [date]) VALUES (?, ?)",
+                                Path.GetFileName(archivePath), DateTime.Now);
+                            transaction.Commit();
+                        }
+                        catch
+                        {
+                            transaction.Rollback();
+                            throw;
                         }
                     }
                 }
+
+                MessageBox.Show(
+                    "Le trimestre est arrêté et le nouveau trimestre est prêt.\r\n\r\nArchive : " + archivePath,
+                    "Nouveau trimestre", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"An error : {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                string archiveMessage = string.IsNullOrEmpty(archivePath)
+                    ? string.Empty
+                    : "\r\n\r\nLa copie de sauvegarde a été conservée ici : " + archivePath;
+                MessageBox.Show(
+                    "Impossible de terminer l'arrêt du trimestre. Vérifiez l'état de la base avant de réessayer.\r\n\r\n" +
+                    ex.Message + archiveMessage,
+                    "Erreur d'arrêt du trimestre", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        }
 
+        private static void ExecuteNonQuery(OleDbConnection connection, OleDbTransaction transaction,
+            string query, params object[] parameters)
+        {
+            using (OleDbCommand command = new OleDbCommand(query, connection, transaction))
+            {
+                foreach (object parameter in parameters)
+                {
+                    command.Parameters.AddWithValue("?", parameter);
+                }
+                command.ExecuteNonQuery();
+            }
         }
     }
 }

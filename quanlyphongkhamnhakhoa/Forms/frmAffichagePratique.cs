@@ -327,10 +327,41 @@ namespace PKNK_CNPM.Forms
             }
 
             float fontSize = LargeText ? 10F : 9F;
+            Color teal = Color.FromArgb(15, 118, 110);
+            Color text = Color.FromArgb(39, 52, 67);
+            grid.BackgroundColor = Color.White;
+            grid.BorderStyle = BorderStyle.FixedSingle;
+            grid.GridColor = Color.FromArgb(226, 232, 240);
+            grid.EnableHeadersVisualStyles = false;
+            grid.RowHeadersVisible = false;
             grid.RowTemplate.Height = rowHeight;
             grid.ColumnHeadersHeight = headerHeight;
-            grid.DefaultCellStyle.Font = new Font("Segoe UI", fontSize, FontStyle.Regular);
+            grid.ColumnHeadersDefaultCellStyle.BackColor = teal;
+            grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
+            grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = teal;
             grid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", fontSize, FontStyle.Bold);
+            grid.DefaultCellStyle.BackColor = Color.White;
+            grid.DefaultCellStyle.ForeColor = text;
+            grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(204, 235, 231);
+            grid.DefaultCellStyle.SelectionForeColor = text;
+            grid.DefaultCellStyle.Font = new Font("Segoe UI", fontSize, FontStyle.Regular);
+            grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(245, 248, 250);
+            grid.DataBindingComplete -= GridDataBindingComplete;
+            grid.DataBindingComplete += GridDataBindingComplete;
+            ApplyRowHeight(grid, rowHeight);
+        }
+
+        private static void GridDataBindingComplete(object sender, DataGridViewBindingCompleteEventArgs e)
+        {
+            DataGridView grid = sender as DataGridView;
+            if (grid != null)
+            {
+                ApplyToGrid(grid);
+            }
+        }
+
+        private static void ApplyRowHeight(DataGridView grid, int rowHeight)
+        {
             foreach (DataGridViewRow row in grid.Rows)
             {
                 if (!row.IsNewRow)

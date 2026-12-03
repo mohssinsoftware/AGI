@@ -313,7 +313,7 @@
             this.label15.Name = "label15";
             this.label15.Size = new System.Drawing.Size(367, 32);
             this.label15.TabIndex = 0;
-            this.label15.Text = "Liste des Trimestres Arrêtés";
+            this.label15.Text = "Trimestres archivés - sélectionnez une période puis réactivez-la";
             // 
             // panel1
             // 
@@ -358,9 +358,10 @@
             this.btnThemKH.Padding = new System.Windows.Forms.Padding(10, 0, 0, 0);
             this.btnThemKH.Size = new System.Drawing.Size(153, 68);
             this.btnThemKH.TabIndex = 40;
-            this.btnThemKH.Text = "    Ajouter";
-            this.btnThemKH.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            this.btnThemKH.Text = "Réactiver";
+            this.btnThemKH.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             this.btnThemKH.UseVisualStyleBackColor = false;
+            this.btnThemKH.Click += new System.EventHandler(this.btnReactiverTrimestre_Click);
             // 
             // label7
             // 
@@ -370,7 +371,7 @@
             this.label7.Name = "label7";
             this.label7.Size = new System.Drawing.Size(402, 54);
             this.label7.TabIndex = 9;
-            this.label7.Text = "Generer des Releves";
+            this.label7.Text = "Historique des trimestres";
             // 
             // flpThuoc
             // 
@@ -396,7 +397,7 @@
             this.Controls.Add(this.panel4);
             this.Margin = new System.Windows.Forms.Padding(3, 5, 3, 5);
             this.Name = "FormHistoriqueTrimester";
-            this.Text = "Generer des Releves";
+            this.Text = "Historique des trimestres";
             this.Load += new System.EventHandler(this.FormHistoriqueTrimester_Load);
             this.panel2.ResumeLayout(false);
             this.panel6.ResumeLayout(false);

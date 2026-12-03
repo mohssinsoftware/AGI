@@ -3,6 +3,7 @@ using PKNK_CNPM.Forms;
 using System;
 using System.Data;
 using System.Data.OleDb;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -26,13 +27,22 @@ namespace PKNK_CNPM
         private Button currentButton;
         private Form activeForm;
         private int tempIndex;
+        private int desktopLayoutEvents;
+        private int desktopSizeChangedEvents;
+        private int sidebarLayoutEvents;
+        private int sidebarSizeChangedEvents;
         /*public object SiderbarTimer { get; private set; }*/
         //contruction
-        
+
         public frmHomeScreen()
         {
+            Stopwatch initializationTimer = Stopwatch.StartNew();
             this.WindowState = FormWindowState.Maximized;
             InitializeComponent();
+            panelDesktoppanel.Layout += (sender, e) => desktopLayoutEvents++;
+            panelDesktoppanel.SizeChanged += (sender, e) => desktopSizeChangedEvents++;
+            sidebar.Layout += (sender, e) => sidebarLayoutEvents++;
+            sidebar.SizeChanged += (sender, e) => sidebarSizeChangedEvents++;
             sidebar.AutoScroll = true;
             AddNewScreensToSettingsMenu();
             string displaySettingsError;
@@ -47,6 +57,8 @@ namespace PKNK_CNPM
             this.Text = string.Empty;
             this.ControlBox = false;
             this.MaximizedBounds = Screen.FromHandle(this.Handle).WorkingArea;
+            initializationTimer.Stop();
+            Debug.WriteLine("[Perf] frmHomeScreen initializationMs=" + initializationTimer.ElapsedMilliseconds);
         }
         private void AddNewScreensToSettingsMenu()
         {
@@ -151,14 +163,23 @@ namespace PKNK_CNPM
         //Show Forms
         private void OpenChildForm<TForm>(Func<TForm> createChildForm, object btnSender) where TForm : Form
         {
+            Stopwatch navigationTimer = Stopwatch.StartNew();
+            desktopLayoutEvents = 0;
+            desktopSizeChangedEvents = 0;
+
             if (activeForm is TForm && !activeForm.IsDisposed)
             {
                 activeForm.BringToFront();
+                Debug.WriteLine("[Perf] Navigation " + typeof(TForm).Name + " reused; elapsedMs=" + navigationTimer.ElapsedMilliseconds);
                 return;
             }
 
+            Stopwatch initializationTimer = Stopwatch.StartNew();
             TForm childForm = createChildForm();
+            initializationTimer.Stop();
             DisplayPreferences.ApplyTo(childForm);
+            long showAndLoadMilliseconds = 0;
+            long responsiveLayoutMilliseconds = 0;
             panelDesktoppanel.SuspendLayout();
             try
             {
@@ -177,14 +198,28 @@ namespace PKNK_CNPM
                 panelDesktoppanel.Controls.Add(childForm);
                 panelDesktoppanel.Tag = childForm;
                 childForm.BringToFront();
+                Stopwatch showTimer = Stopwatch.StartNew();
                 childForm.Show();
+                showTimer.Stop();
+                showAndLoadMilliseconds = showTimer.ElapsedMilliseconds;
+                Stopwatch responsiveLayoutTimer = Stopwatch.StartNew();
                 ConfigureResponsiveScrollableGroups(childForm);
+                responsiveLayoutTimer.Stop();
+                responsiveLayoutMilliseconds = responsiveLayoutTimer.ElapsedMilliseconds;
                 lblTitle.Text = childForm.Text;
             }
             finally
             {
                 panelDesktoppanel.ResumeLayout(true);
             }
+
+            Debug.WriteLine("[Perf] Navigation " + typeof(TForm).Name +
+                " constructionMs=" + initializationTimer.ElapsedMilliseconds +
+                ", showAndLoadMs=" + showAndLoadMilliseconds +
+                ", responsiveLayoutMs=" + responsiveLayoutMilliseconds +
+                ", totalMs=" + navigationTimer.ElapsedMilliseconds +
+                ", desktopLayoutEvents=" + desktopLayoutEvents +
+                ", desktopSizeChangedEvents=" + desktopSizeChangedEvents);
         }
 
         private static void ConfigureResponsiveScrollableGroups(Control parent)
@@ -266,30 +301,38 @@ namespace PKNK_CNPM
 
         private void sidebarTimer_Tick(object sender, EventArgs e)
         {
-            if (sidebarExpand)
-            {
-                sidebar.Width = Math.Min(sidebar.MaximumSize.Width, sidebar.Width + 10);
-                if (sidebar.Width >= sidebar.MaximumSize.Width)
-                {
-                    sidebar.Width = sidebar.MaximumSize.Width;
-                    sidebarTimer.Stop();
-                }
-            }
-            else
-            {
-                sidebar.Width = Math.Max(sidebar.MinimumSize.Width, sidebar.Width - 10);
-                if (sidebar.Width <= sidebar.MinimumSize.Width)
-                {
-                    sidebar.Width = sidebar.MinimumSize.Width;
-                    sidebarTimer.Stop();
-                }
-            }
+            sidebarTimer.Stop();
         }
 
         private void menuButton_Click_1(object sender, EventArgs e)
         {
+            Stopwatch menuTimer = Stopwatch.StartNew();
             sidebarExpand = !sidebarExpand;
-            sidebarTimer.Start();
+            sidebarTimer.Stop();
+            desktopLayoutEvents = 0;
+            desktopSizeChangedEvents = 0;
+            sidebarLayoutEvents = 0;
+            sidebarSizeChangedEvents = 0;
+
+            SuspendLayout();
+            sidebar.SuspendLayout();
+            try
+            {
+                sidebar.Width = sidebarExpand ? sidebar.MaximumSize.Width : sidebar.MinimumSize.Width;
+            }
+            finally
+            {
+                sidebar.ResumeLayout(true);
+                ResumeLayout(true);
+            }
+
+            menuTimer.Stop();
+            Debug.WriteLine("[Perf] Sidebar expanded=" + sidebarExpand +
+                ", elapsedMs=" + menuTimer.ElapsedMilliseconds +
+                ", sidebarLayoutEvents=" + sidebarLayoutEvents +
+                ", sidebarSizeChangedEvents=" + sidebarSizeChangedEvents +
+                ", desktopLayoutEvents=" + desktopLayoutEvents +
+                ", desktopSizeChangedEvents=" + desktopSizeChangedEvents);
         }
 
         //Set Timer các chức năng trong toolBar
