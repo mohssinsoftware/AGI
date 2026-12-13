@@ -122,29 +122,7 @@ namespace PKNK_CNPM.Forms
 
         private void btnGenereEtatDetaile_Click(object sender, EventArgs e)
         {
-            try
-            {
-                string deleteQuery = "Update Quartiers set Ville='Casablanca'";
-
-                using (OleDbCommand cmd = new OleDbCommand(deleteQuery, _connection))
-                {
-                    if (_connection.State != ConnectionState.Open)
-                    {
-                        _connection.Open();
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Error deleting row: " + ex.Message);
-            }
-            finally
-            {
-                if (_connection.State == ConnectionState.Open)
-                {
-                    _connection.Close();
-                }
-            }
+            MessageBox.Show("La génération de cet état n'est pas disponible : aucune source de données n'est configurée.");
         }
 
         public void GenerateDateEncaissement_EtatJornalie(string filePath, List<string> ListCodeLocataires, List<string> ListNomLocataires,

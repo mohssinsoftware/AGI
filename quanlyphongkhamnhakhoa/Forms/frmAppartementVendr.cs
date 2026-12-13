@@ -74,7 +74,7 @@ namespace PKNK_CNPM.Forms
                     {
                         if (double.TryParse(row["Prix"]?.ToString(), out double PrixValue))
                         {
-                            row["Formatted Prix"] = $"{PrixValue:0.00} DH"; // Format with 2 decimal places
+                            row["Formatted Prix"] = $"{PrixValue:0.00}"; // Format with 2 decimal places
                         }
                         else
                         {

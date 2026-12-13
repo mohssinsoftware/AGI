@@ -221,38 +221,37 @@ namespace PKNK_CNPM.Forms
         }
         
         public void GeneratePdfEncaissement(DataTable dataTable_Periode, DataTable DTLocataire, DataTable DTCoporp)
-        {   
+        {
+            if (dataTable_Periode == null || dataTable_Periode.Rows.Count != 1)
+            {
+                throw new ArgumentException("Les informations du copropriétaire sont invalides.", "dataTable_Periode");
+            }
+            if (DTLocataire == null || DTCoporp == null)
+            {
+                throw new ArgumentNullException(DTLocataire == null ? "DTLocataire" : "DTCoporp");
+            }
+
+            string filePath = PdfFileUtilities.EnsureOutputPath(dataTable_Periode.Rows[0]["filePath"].ToString());
+            string imagePath = dataTable_Periode.Rows[0]["imagePath"].ToString();
+            string codeGer = dataTable_Periode.Rows[0]["codeGer"].ToString();
+            string NomCoprop = dataTable_Periode.Rows[0]["NomCoprop"].ToString();
+            string Adresse1 = dataTable_Periode.Rows[0]["Adresse1"].ToString();
+            string Adresse2 = dataTable_Periode.Rows[0]["Adresse2"].ToString();
+            string Adresse3 = dataTable_Periode.Rows[0]["Adresse3"].ToString();
+            double commission = Convert.ToDouble(dataTable_Periode.Rows[0]["commission"], CultureInfo.CurrentCulture);
+            double TVA = Convert.ToDouble(dataTable_Periode.Rows[0]["TVA"], CultureInfo.CurrentCulture);
+
             Document document = new Document(PageSize.A4, 30, 30, 10, 10);
 
-            try
+            PdfFileUtilities.WritePdf(filePath, document, writer =>
             {
-                string filePath = dataTable_Periode.Rows[0]["filePath"].ToString();
-                string imagePath = dataTable_Periode.Rows[0]["imagePath"].ToString();
-                string codeGer = dataTable_Periode.Rows[0]["codeGer"].ToString();
-                string NomCoprop = dataTable_Periode.Rows[0]["NomCoprop"].ToString();
-                string Adresse1 = dataTable_Periode.Rows[0]["Adresse1"].ToString();
-                string Adresse2 = dataTable_Periode.Rows[0]["Adresse2"].ToString();
-                string Adresse3 = dataTable_Periode.Rows[0]["Adresse3"].ToString();
-                double commission = Convert.ToDouble(dataTable_Periode.Rows[0]["commission"].ToString());
-                double TVA = Convert.ToDouble(dataTable_Periode.Rows[0]["TVA"].ToString());
-                double Total = Convert.ToDouble(dataTable_Periode.Rows[0]["Total"].ToString());
-                double Sold = Convert.ToDouble(dataTable_Periode.Rows[0]["Sold"].ToString());
-
                 // Define the fonts
                 iTextSharp.text.Font headerFont = FontFactory.GetFont(FontFactory.COURIER_BOLD, 8);
                 iTextSharp.text.Font regularFont = FontFactory.GetFont(FontFactory.COURIER, 8);
                 iTextSharp.text.Font boldFont = FontFactory.GetFont(FontFactory.COURIER, 6);
 
                 #region Entete ------------------------------------------------------------------------------------- 
-                // Set up the PDF writer
-                PdfWriter.GetInstance(document, new FileStream(filePath, FileMode.Create));
-                    document.Open();
-                    
-                    // Load and place the image in the top-right corner
-                    iTextSharp.text.Image logo = iTextSharp.text.Image.GetInstance(imagePath);
-                    logo.ScaleToFit(80, 50); // Adjust the size of the image
-                    logo.SetAbsolutePosition(document.PageSize.Width - logo.ScaledWidth - 500, document.PageSize.Height - logo.ScaledHeight - 10);
-                    document.Add(logo);
+                PdfFileUtilities.AddLogo(document, imagePath, 80, 50, 30, 10);
 
                     // Header
                     Paragraph header = new Paragraph("AGI - agence de gestion immobilière - SARL au capital de 240.000 dhs\n" +
@@ -429,8 +428,12 @@ namespace PKNK_CNPM.Forms
                     // Add data rows
                     for(int j = 0; j < DTCoporp.Rows.Count; j++)
                     {
-                        double pqrt = Convert.ToDouble(DTCoporp.Rows[j]["pqrt"].ToString());
-                        double den = Convert.ToDouble(DTCoporp.Rows[j]["den"].ToString());
+                        double pqrt = Convert.ToDouble(DTCoporp.Rows[j]["pqrt"], CultureInfo.CurrentCulture);
+                        double den = Convert.ToDouble(DTCoporp.Rows[j]["den"], CultureInfo.CurrentCulture);
+                        if (den == 0)
+                        {
+                            throw new InvalidOperationException("Le dénominateur de la part du copropriétaire est nul.");
+                        }
                         double SoldCop = TotalSolde * (pqrt / den);
                         coproprietaireTable.AddCell(new PdfPCell(new Phrase(DTCoporp.Rows[j]["nom_cop"].ToString(), regularFont)) { HorizontalAlignment = Element.ALIGN_LEFT });
                         coproprietaireTable.AddCell(new PdfPCell(new Phrase(pqrt + "/"+ den, regularFont)) { HorizontalAlignment = Element.ALIGN_LEFT });
@@ -457,19 +460,8 @@ namespace PKNK_CNPM.Forms
                 disclaimer.Alignment = Element.ALIGN_CENTER;
                 document.Add(disclaimer);
                 */
-                // Close the document
-                document.Close();
                 #endregion
-
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("Erreur de génération de Relevé : " + ex.Message);
-            }
-            finally
-            {
-                document.Close();
-            }
+            });
         }
 
         public void GenerateDateEncaissement_EtatJornalie(string filePath, List<string> ListCodeLocataires, List<string> ListNomLocataires,
@@ -857,28 +849,22 @@ namespace PKNK_CNPM.Forms
 
         private double CalculateTotalSum(DataTable DTLocataire, string ColumnName)
         {
-            double totalSum = 0;
-
-            try
+            if (DTLocataire == null)
             {
-                
-                foreach (DataRow row in DTLocataire.Rows)
-                {
-                    string listMontantPay = row[ColumnName].ToString();
-                    if (string.IsNullOrWhiteSpace(listMontantPay))
-                    {   
-                        continue;
-                    }
-                    string[] montantArray = listMontantPay.Split(',');
-
-                    totalSum += montantArray
-                        .Select(montant => double.TryParse(montant.Trim(), out double value) ? value : 0)
-                        .Sum();
-                }
+                throw new ArgumentNullException("DTLocataire");
             }
-            catch (Exception ex)
+            if (!DTLocataire.Columns.Contains(ColumnName))
             {
+                throw new ArgumentException("La colonne de montant est introuvable : " + ColumnName, "ColumnName");
+            }
 
+            double totalSum = 0;
+            foreach (DataRow row in DTLocataire.Rows)
+            {
+                if (!row.IsNull(ColumnName))
+                {
+                    totalSum += Convert.ToDouble(row[ColumnName], CultureInfo.CurrentCulture);
+                }
             }
             return totalSum;
         }
@@ -889,7 +875,7 @@ namespace PKNK_CNPM.Forms
             string SelDebut_ = SelDebut.SelectedItem?.ToString();
             string SelFin_ = SelFin.SelectedItem?.ToString();
 
-            if (SelDebut.SelectedItem != "" && SelFin.SelectedItem != "")
+            if (!string.IsNullOrWhiteSpace(SelDebut_) && !string.IsNullOrWhiteSpace(SelFin_))
             {
                 int iSelDebut_ = Convert.ToInt32(SelDebut_);
                 int iSelFin_ = Convert.ToInt32(SelFin_);
@@ -897,7 +883,7 @@ namespace PKNK_CNPM.Forms
                 
                 if (iSelDebut_ > iSelFin_)
                 {
-                    MessageBox.Show("début de période doit être toujours supérieur à fin de période !");
+                    MessageBox.Show("Le début de la période doit être inférieur ou égal à la fin.");
                     return;
                 }
                 else if ((iSelDebut_ == 1 || iSelDebut_ == 2 || iSelDebut_ == 3) &&
@@ -931,7 +917,9 @@ namespace PKNK_CNPM.Forms
 
                     foreach (DataGridViewRow row in dataGridViewValiderEncaissement.Rows)
                     {
-                        if (Convert.ToBoolean(row.Cells["Select"].Value) == true)
+                        object selectedValue = row.Cells["Select"].Value;
+                        if (!row.IsNewRow && row.DataBoundItem is DataRowView && selectedValue != null &&
+                            selectedValue != DBNull.Value && Convert.ToBoolean(selectedValue))
                         {
                             selectedRows.Add(((DataRowView)row.DataBoundItem).Row);
                         }
@@ -960,12 +948,12 @@ namespace PKNK_CNPM.Forms
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show("Merci de sélectionner au moins un Coproprietaire ! Erreur: " + ex.Message);
+                    MessageBox.Show("Erreur lors de la génération des relevés : " + ex.Message);
                 }
             }
             else
             {
-                MessageBox.Show("merci de selectionner debut et fin période !");
+                MessageBox.Show("Veuillez sélectionner le début et la fin de la période.");
                 return;
             }
         }
@@ -1058,25 +1046,21 @@ namespace PKNK_CNPM.Forms
 
                             if (dataTable.Rows.Count > 0)
                             {
-                                for (int i = 0; i < dataTable.Rows.Count; i++)
+                                foreach (DataRow payment in dataTable.Rows)
                                 {
-                                    DataRow row = dataTable.Rows[i];
-
-                                    int FinPeriode = Convert.ToInt32(row["intitulé"].ToString());
-
-                                    
-                                    DateTime DateLocation = Convert.ToDateTime(RowLocataire["datloc"].ToString());
-
+                                    int paidMonth = Convert.ToInt32(payment["intitulé"], CultureInfo.CurrentCulture);
+                                    if (!payment.IsNull("total"))
+                                    {
+                                        ListMontantPay += Convert.ToDouble(payment["total"], CultureInfo.CurrentCulture);
+                                    }
                                     if (Debut == Fin)
                                     {
                                         ListPerdioPay = Debut + "/" + getLast2Yers(DateTime.Today.Year);
-                                        ListMontantPay = total;
                                     }
-                                    else if (Fin > Debut)
+                                    else
                                     {
                                         ListPerdioPay = Debut + "/" + getLast2Yers(DateTime.Today.Year) + " au " +
-                                        FinPeriode + "/" + getLast2Yers(DateTime.Today.Year);
-                                        ListMontantPay = (ListMontantPay + total);
+                                        paidMonth + "/" + getLast2Yers(DateTime.Today.Year);
                                     }
                                 }
 
@@ -1092,7 +1076,7 @@ namespace PKNK_CNPM.Forms
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Error loading Coproprietaire data: " + ex.Message);
+                throw new InvalidOperationException("Erreur lors du chargement des encaissements des locataires.", ex);
             }
             finally
             {
@@ -1144,10 +1128,18 @@ namespace PKNK_CNPM.Forms
             try
             {
                 DataTable tableDateLocation = GetDatLocation(CodeGerance);
+                if (tableDateLocation.Rows.Count == 0)
+                {
+                    throw new InvalidOperationException("Aucune location n'est associée à cette gérance.");
+                }
 
                 DataTable DTLocataire =  GetEncaissementLocataire(CodeGerance, Deb, Fin, tableDateLocation);
 
                 DataTable DTCop = GetCoprop(CodeGerance);
+                if (DTCop.Rows.Count == 0)
+                {
+                    throw new InvalidOperationException("Aucune part de copropriété n'est configurée pour cette gérance.");
+                }
 
                 DataTable dataTable_Details = new DataTable();
                 dataTable_Details.Columns.Add("filePath", typeof(string));
@@ -1162,19 +1154,27 @@ namespace PKNK_CNPM.Forms
                 dataTable_Details.Columns.Add("Total", typeof(double));
                 dataTable_Details.Columns.Add("Sold", typeof(double));
 
-                string PathComplet = RelevePath + $@"\Encaissement_{CodeGerance}_{NomCoprop}.pdf";
+                string PathComplet = PdfFileUtilities.CreateOutputPath(RelevePath,
+                    "Encaissement_" + CodeGerance + "_" + NomCoprop + ".pdf");
 
                 dataTable_Details.Rows.Add(PathComplet,
-                @"Logo_AGI_page-0001-removebg-preview.png",Adresse1, Adresse2, Adresse3, CodeGerance, NomCoprop,
-                commission,TVA,Total,Sold);
+                    string.Empty, CodeGerance, NomCoprop, Adresse1, Adresse2, Adresse3,
+                    commission, TVA, Total, Sold);
 
                 GeneratePdfEncaissement(dataTable_Details, DTLocataire, DTCop);
 
-                ShowFile(PathComplet);
+                try
+                {
+                    ShowFile(PathComplet);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Le relevé a été créé, mais ne peut pas être ouvert : " + ex.Message);
+                }
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Error loading Coproprietaire data: " + ex.Message);
+                throw new InvalidOperationException("Erreur lors de la génération du relevé du copropriétaire.", ex);
             }
             finally
             {
@@ -1187,15 +1187,7 @@ namespace PKNK_CNPM.Forms
 
         private void ShowFile(string pdfPath)
         {
-            try
-            {
-                WebBrowser WebBrowser1 = new WebBrowser();
-                WebBrowser1.Navigate(pdfPath);
-            }
-            catch
-            {
-
-            }
+            PdfFileUtilities.OpenFile(pdfPath);
         }
 
         private DataTable GetDatLocation(string Codeger)
@@ -1225,7 +1217,7 @@ namespace PKNK_CNPM.Forms
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Error loading date location data: " + ex.Message);
+                throw new InvalidOperationException("Erreur lors du chargement des locations du copropriétaire.", ex);
             }
             finally
             {
@@ -1263,7 +1255,7 @@ namespace PKNK_CNPM.Forms
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Error loading date location data: " + ex.Message);
+                throw new InvalidOperationException("Erreur lors du chargement des parts des copropriétaires.", ex);
             }
             finally
             {
@@ -1297,17 +1289,19 @@ namespace PKNK_CNPM.Forms
                     {
                         adapter.Fill(dataTable);
 
-                        for(int i = 0; i < dataTable.Rows.Count; i++)
+                        if (dataTable.Rows.Count == 0)
                         {
-                            TVAcommision.Add(dataTable.Rows[0]["TVA"].ToString());
-                            TVAcommision.Add(dataTable.Rows[0]["comission"].ToString());
+                            throw new InvalidOperationException("Aucun taux de TVA ou de commission n'est configuré pour cette gérance.");
                         }
+
+                        TVAcommision.Add(dataTable.Rows[0]["TVA"].ToString());
+                        TVAcommision.Add(dataTable.Rows[0]["comission"].ToString());
                     }
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Error loading date location data: " + ex.Message);
+                throw new InvalidOperationException("Erreur lors du chargement des taux de TVA et de commission.", ex);
             }
             finally
             {

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
 using System.Data.OleDb;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
@@ -1460,25 +1461,17 @@ namespace PKNK_CNPM.Forms
 
             Document document = new Document(PageSize.A5, 2, 2, 2, 2);
 
-            try
+            PdfFileUtilities.WritePdf(filePath, document, writer =>
             {
                 #region Header ------------------------------------------------------------------------------------- 
-                // Set up the PDF writer
-                PdfWriter writer = PdfWriter.GetInstance(document, new FileStream(filePath, FileMode.Create));
-                document.Open();
-
                 // Draw vertical line to separate the main content from the 17% right section
                 float separationPosition = document.PageSize.Width * 0.83f;  // Calculate 83% of the page width
                 PdfContentByte canvas = writer.DirectContent;
                 canvas.MoveTo(separationPosition, document.PageSize.Height); // Start at the top of the page
-                canvas.LineTo(separationPosition, 700);                        // Draw to the bottom of the page
+                canvas.LineTo(separationPosition, 0);                        // Draw to the bottom of the page
                 canvas.Stroke();
 
-                // Load and place the image in the top-right corner
-                iTextSharp.text.Image logo = iTextSharp.text.Image.GetInstance(imagePath);
-                logo.ScaleToFit(80, 50); // Adjust the size of the image
-                logo.SetAbsolutePosition(document.PageSize.Width - logo.ScaledWidth - 74, document.PageSize.Height - logo.ScaledHeight - 10);
-                document.Add(logo);
+                PdfFileUtilities.AddLogo(document, imagePath, 80, 50, 74, 10);
 
                 // Create a table with 2 columns for the headers side by side
                 PdfPTable headerTable = new PdfPTable(3)
@@ -1514,7 +1507,7 @@ namespace PKNK_CNPM.Forms
 
                 Chunk titlePart1 = new Chunk("توصيل الكراء\n", greenFont);
                 Chunk titlePart2 = new Chunk("Quittance de Loyer\n\n", greenFont);
-                Chunk detailsPart1 = new Chunk("N° : "+ NumQuitt + "n\"" , blueFont);
+                Chunk detailsPart1 = new Chunk("N° : " + NumQuitt + "\n", blueFont);
                 Chunk detailsPart2 = new Chunk("Nom : "+ NomLoc + "\n", blueFont);
                 Chunk detailsPart3 = new Chunk("Code : "+ CodeLoc + "\n", blueFont);
                 Chunk detailsPart4 = new Chunk("Adresse : "+ Adresse + "", blueFont);
@@ -1536,7 +1529,7 @@ namespace PKNK_CNPM.Forms
 
                 Chunk titlePart1_InforADM = new Chunk(MoisDe.ToString() + "\n", greenFont);
                 Chunk titlePart2_InforADM = new Chunk("C N°"+ NumQuitt + " \n\n", greenFont);
-                Chunk detailsPart1_InforADM = new Chunk("N° : " + NumQuitt + "n\"", blueFont);
+                Chunk detailsPart1_InforADM = new Chunk("N° : " + NumQuitt + "\n", blueFont);
                 Chunk detailsPart2_InforADM = new Chunk("Nom : " + NomLoc + "\n", blueFont);
                 Chunk detailsPart3_InforADM = new Chunk("Code : " + CodeLoc + "\n", blueFont);
                 Chunk detailsPart4_InforADM = new Chunk("Total : " + Totale + "", blueFont);
@@ -1619,15 +1612,7 @@ namespace PKNK_CNPM.Forms
                 
                 document.Add(rightSectionContent);
                 */
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("An error occurred: " + ex.Message);
-            }
-            finally
-            {
-                document.Close();
-            }
+            });
         }
 
         private void fnValiderEncaissementParCoprop(string CodeGerance, string NomCoprop, string Adresse1, string Adresse2, string Adresse3)
@@ -1843,46 +1828,62 @@ namespace PKNK_CNPM.Forms
         }
 
         private void btnGenereQuittance_Click(object sender, EventArgs e)
-        {   
-            try 
-            {   
-                var selectedRows = new List<DataRow>();
-
-                foreach (DataGridViewRow row in DataGridViewListLocataires.Rows)
+        {
+            var selectedRows = new List<DataRow>();
+            foreach (DataGridViewRow row in DataGridViewListLocataires.Rows)
+            {
+                object selectedValue = row.Cells["Select"].Value;
+                if (!row.IsNewRow && row.DataBoundItem is DataRowView && selectedValue != null &&
+                    selectedValue != DBNull.Value && Convert.ToBoolean(selectedValue))
                 {
-                    if (Convert.ToBoolean(row.Cells["Select"].Value) == true)
-                    {
-                        selectedRows.Add(((DataRowView)row.DataBoundItem).Row);
-                    }
+                    selectedRows.Add(((DataRowView)row.DataBoundItem).Row);
                 }
-                int i = 0;
-                foreach (var row in selectedRows)
-                {   
-                    string Usage = "";
+            }
 
-                    if(row["Usage"].ToString() == "H")
-                    {
-                        Usage = "Habitation";
-                    }
-                    else
-                    {
-                        Usage = "Comercial";
-                    }
+            if (selectedRows.Count == 0)
+            {
+                MessageBox.Show("Veuillez sélectionner au moins un locataire.");
+                return;
+            }
 
-                    GenerateQuittances(QuittancePath +@"\Quittance_"+ row["Code Locataire"] + "_"+ row["Nom Locataire"] + ".pdf",
-                    @"C:\Users\Pc\Downloads\detail_clinic_winform-main\Logo_AGI_page-0001-removebg-preview.png",
-                    i.ToString(), row["Code Locataire"].ToString(), row["Nom Locataire"].ToString(),
-                    row["Adresse"].ToString(), Convert.ToDouble(row["Total"].ToString()),
-                    Convert.ToDouble(row["Charge"].ToString()), Convert.ToDouble(row["Taxe"].ToString()),
-                    Convert.ToDouble(row["Total"].ToString()), txtPeriodPay.Text, Usage);
-                    i++;
-                    //Console.WriteLine($"Selected Row - Code Locataire: {row["Code Locataire"]}, Nom Locataire: {row["Nom Locataire"]}");
+            var generatedPaths = new List<string>();
+            try
+            {
+                for (int i = 0; i < selectedRows.Count; i++)
+                {
+                    DataRow row = selectedRows[i];
+                    string usage = row["Usage"].ToString() == "H" ? "Habitation" : "Comercial";
+                    string outputPath = PdfFileUtilities.CreateOutputPath(QuittancePath,
+                        "Quittance_" + row["Code Locataire"] + "_" + row["Nom Locataire"] + ".pdf");
+                    double loyer = Convert.ToDouble(row["Total"], CultureInfo.CurrentCulture);
+                    double charge = Convert.ToDouble(row["Charge"], CultureInfo.CurrentCulture);
+                    double taxe = Convert.ToDouble(row["Taxe"], CultureInfo.CurrentCulture);
+
+                    GenerateQuittances(outputPath, string.Empty, i.ToString(),
+                        row["Code Locataire"].ToString(), row["Nom Locataire"].ToString(), row["Adresse"].ToString(),
+                        loyer, charge, taxe, loyer + charge + taxe, txtPeriodPay.Text, usage);
+                    generatedPaths.Add(outputPath);
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show("merci de selectionner au mois un locataire ! : Erreur" + ex.Message);
+                MessageBox.Show("Erreur lors de la génération des quittances : " + ex.Message);
+                return;
             }
+
+            if (generatedPaths.Count == 1)
+            {
+                try
+                {
+                    PdfFileUtilities.OpenFile(generatedPaths[0]);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("La quittance a été créée, mais ne peut pas être ouverte : " + ex.Message);
+                }
+            }
+
+            MessageBox.Show(generatedPaths.Count + " quittance(s) générée(s) dans : " + QuittancePath);
         }
 
         private void btnValiderencaissement_Click(object sender, EventArgs e)
@@ -1920,11 +1921,25 @@ namespace PKNK_CNPM.Forms
                     }
                 }
 
-                GeneratePdfEtatJournalier(DTLocataire, DateEncaissement);
+                if (DTLocataire.Rows.Count == 0)
+                {
+                    MessageBox.Show("Aucun encaissement trouvé pour la date sélectionnée.");
+                    return;
+                }
+
+                string generatedPath = GeneratePdfEtatJournalier(DTLocataire, DateEncaissement);
+                try
+                {
+                    PdfFileUtilities.OpenFile(generatedPath);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Le rapport a été créé, mais ne peut pas être ouvert : " + ex.Message);
+                }
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Error loading locataire data: " + ex.Message);
+                MessageBox.Show("Erreur lors de la génération du rapport journalier : " + ex.Message);
             }
             finally
             {
@@ -1953,29 +1968,32 @@ namespace PKNK_CNPM.Forms
 
         private void ShowFile(string pdfPath)
         {
-            try
-            {
-                WebBrowser WebBrowser1 = new WebBrowser();
-                WebBrowser1.Navigate(pdfPath);
-            }
-            catch
-            {
-
-            }
+            PdfFileUtilities.OpenFile(pdfPath);
         }
 
-        public void GeneratePdfEtatJournalier(DataTable DTLocataire, DateTime Dt_Encaissement)
-        {   
-            string filePath = EtatDetaillePath + $@"\EtatDetaille_"+Dt_Encaissement.ToString("yyyy-MM-dd")+".pdf";
-            string imagePath = @"Logo_AGI_page-0001-removebg-preview.png";
+        public string GeneratePdfEtatJournalier(DataTable DTLocataire, DateTime Dt_Encaissement)
+        {
+            if (DTLocataire == null)
+            {
+                throw new ArgumentNullException("DTLocataire");
+            }
+            if (!DTLocataire.Columns.Contains("code_ger") || !DTLocataire.Columns.Contains("total"))
+            {
+                throw new ArgumentException("Les données ne contiennent pas les colonnes requises pour le rapport.", "DTLocataire");
+            }
+            if (DTLocataire.Rows.Count == 0)
+            {
+                throw new InvalidOperationException("Aucun encaissement n'est disponible pour générer le rapport.");
+            }
 
+            string filePath = PdfFileUtilities.CreateOutputPath(EtatDetaillePath,
+                "EtatDetaille_" + Dt_Encaissement.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".pdf");
+            string imagePath = string.Empty;
 
             var CodeGerData = DTLocataire.AsEnumerable()
-                             .GroupBy(row => row.Field<int>("code_ger")) // Utilisation de int
-                             .Select(g => new
-                             {
-                                 CodeGer = g.Key.ToString() // Conversion en string si nécessaire
-                             });
+                             .Where(row => !row.IsNull("code_ger"))
+                             .GroupBy(row => row["code_ger"].ToString())
+                             .Select(group => new { CodeGer = group.Key });
 
             iTextSharp.text.Font headerFont = FontFactory.GetFont(FontFactory.COURIER_BOLD, 10);
             iTextSharp.text.Font regularFont = FontFactory.GetFont(FontFactory.COURIER, 10);
@@ -1984,18 +2002,12 @@ namespace PKNK_CNPM.Forms
             // Create a new document
             Document document = new Document(PageSize.A4, 30, 30, 10, 10);
 
-            try
+            PdfFileUtilities.WritePdf(filePath, document, writer =>
             {
                 #region Entete ------------------------------------------------------------------------------------- 
-                // Set up the PDF writer
-                PdfWriter.GetInstance(document, new FileStream(filePath, FileMode.Create));
-                document.Open();
 
                 // Load and place the image in the top-right corner
-                iTextSharp.text.Image logo = iTextSharp.text.Image.GetInstance(imagePath);
-                logo.ScaleToFit(80, 50); // Adjust the size of the image
-                logo.SetAbsolutePosition(document.PageSize.Width - logo.ScaledWidth - 500, document.PageSize.Height - logo.ScaledHeight - 10);
-                document.Add(logo);
+                PdfFileUtilities.AddLogo(document, imagePath, 80, 50, 30, 10);
 
                 // Header
                 Paragraph header = new Paragraph("AGI - agence de gestion immobilière - SARL au capital de 240.000 dhs\n" +
@@ -2059,8 +2071,9 @@ namespace PKNK_CNPM.Forms
                             table_Etat.AddCell(new PdfPCell(new Phrase(DTLocataire.Rows[i]["Nom_Locataire"].ToString(), boldFont)) { HorizontalAlignment = Element.ALIGN_LEFT });
                             table_Etat.AddCell(new PdfPCell(new Phrase(DTLocataire.Rows[i]["quittance"].ToString(), boldFont)) { HorizontalAlignment = Element.ALIGN_LEFT });
                             table_Etat.AddCell(new PdfPCell(new Phrase(DTLocataire.Rows[i]["intitulé"].ToString()+"/"+ getLast2Yers(Dt_Encaissement.Year), boldFont)) { HorizontalAlignment = Element.ALIGN_LEFT });
-                            table_Etat.AddCell(new PdfPCell(new Phrase(Convert.ToDouble(DTLocataire.Rows[i]["total"].ToString()).ToString("00.00"), boldFont)) { HorizontalAlignment = Element.ALIGN_LEFT });
-                            Valtotal = Valtotal + Convert.ToDouble(DTLocataire.Rows[i]["total"].ToString());
+                            double amount = Convert.ToDouble(DTLocataire.Rows[i]["total"], CultureInfo.CurrentCulture);
+                            table_Etat.AddCell(new PdfPCell(new Phrase(amount.ToString("00.00", CultureInfo.CurrentCulture), boldFont)) { HorizontalAlignment = Element.ALIGN_LEFT });
+                            Valtotal += amount;
                         }
                     }
 
@@ -2103,44 +2116,30 @@ namespace PKNK_CNPM.Forms
                 // Add the "Solde" table to the document
                 document.Add(soldeTableTotale);
 
-                ShowFile(filePath);
-
                 #endregion
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("An error occurred: " + ex.Message);
-            }
-            finally
-            {
-                document.Close();
-            }
+            });
+
+            return filePath;
         }
 
         private double CalculateTotalSum(DataTable DTLocataire, string ColumnName)
         {
-            double totalSum = 0;
-
-            try
+            if (DTLocataire == null)
             {
-
-                foreach (DataRow row in DTLocataire.Rows)
-                {
-                    string listMontantPay = row[ColumnName].ToString();
-                    if (string.IsNullOrWhiteSpace(listMontantPay))
-                    {
-                        continue;
-                    }
-                    string[] montantArray = listMontantPay.Split(',');
-
-                    totalSum += montantArray
-                        .Select(montant => double.TryParse(montant.Trim(), out double value) ? value : 0)
-                        .Sum();
-                }
+                throw new ArgumentNullException("DTLocataire");
             }
-            catch (Exception ex)
+            if (!DTLocataire.Columns.Contains(ColumnName))
             {
+                throw new ArgumentException("La colonne de montant est introuvable : " + ColumnName, "ColumnName");
+            }
 
+            double totalSum = 0;
+            foreach (DataRow row in DTLocataire.Rows)
+            {
+                if (!row.IsNull(ColumnName))
+                {
+                    totalSum += Convert.ToDouble(row[ColumnName], CultureInfo.CurrentCulture);
+                }
             }
             return totalSum;
         }
@@ -2269,6 +2268,170 @@ namespace PKNK_CNPM.Forms
         {
             // Appelé lorsque le contrôle perd le focus
             ChargerDonneesLocataireParCode();
+        }
+    }
+
+    internal static class PdfFileUtilities
+    {
+        private const string CompanyLogoFileName = "Logo_AGI_page-0001-removebg-preview.png";
+
+        internal static string CreateOutputPath(string directory, string fileName)
+        {
+            if (string.IsNullOrWhiteSpace(directory))
+            {
+                throw new InvalidOperationException("Aucun dossier de sortie n'est configuré.");
+            }
+            if (string.IsNullOrWhiteSpace(fileName))
+            {
+                throw new ArgumentException("Le nom du fichier est obligatoire.", "fileName");
+            }
+
+            char[] invalidCharacters = Path.GetInvalidFileNameChars();
+            StringBuilder safeFileName = new StringBuilder(fileName.Length);
+            foreach (char character in fileName)
+            {
+                safeFileName.Append(Array.IndexOf(invalidCharacters, character) >= 0 ? '_' : character);
+            }
+
+            string normalizedFileName = safeFileName.ToString().Trim();
+            if (string.IsNullOrWhiteSpace(normalizedFileName) || normalizedFileName == "." || normalizedFileName == "..")
+            {
+                throw new ArgumentException("Le nom du fichier n'est pas valide.", "fileName");
+            }
+
+            string fullDirectory = Path.GetFullPath(directory);
+            Directory.CreateDirectory(fullDirectory);
+            string outputPath = Path.Combine(fullDirectory, normalizedFileName);
+            if (!File.Exists(outputPath))
+            {
+                return outputPath;
+            }
+
+            string name = Path.GetFileNameWithoutExtension(normalizedFileName);
+            string extension = Path.GetExtension(normalizedFileName);
+            for (int suffix = 1; ; suffix++)
+            {
+                string candidate = Path.Combine(fullDirectory, name + "_" + suffix + extension);
+                if (!File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        internal static string EnsureOutputPath(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath))
+            {
+                throw new ArgumentException("Le chemin du fichier est obligatoire.", "filePath");
+            }
+
+            string fullPath = Path.GetFullPath(filePath);
+            string directory = Path.GetDirectoryName(fullPath);
+            if (string.IsNullOrWhiteSpace(directory))
+            {
+                throw new InvalidOperationException("Le dossier de sortie du fichier est invalide.");
+            }
+
+            Directory.CreateDirectory(directory);
+            return fullPath;
+        }
+
+        private static iTextSharp.text.Image CreateLogo(string imagePath)
+        {
+            if (!string.IsNullOrWhiteSpace(imagePath))
+            {
+                string[] candidates = Path.IsPathRooted(imagePath)
+                    ? new[] { imagePath }
+                    : new[] { Path.Combine(AppDomain.CurrentDomain.BaseDirectory, imagePath), Path.GetFullPath(imagePath) };
+
+                foreach (string candidate in candidates)
+                {
+                    if (File.Exists(candidate))
+                    {
+                        return iTextSharp.text.Image.GetInstance(Path.GetFullPath(candidate));
+                    }
+                }
+
+                if (!string.Equals(Path.GetFileName(imagePath), CompanyLogoFileName, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new FileNotFoundException("L'image du document est introuvable.", imagePath);
+                }
+            }
+
+            System.Drawing.Bitmap embeddedLogo = Properties.Resources.agiLogo;
+            if (embeddedLogo == null)
+            {
+                throw new InvalidOperationException("La ressource du logo AGI est introuvable.");
+            }
+
+            using (MemoryStream imageStream = new MemoryStream())
+            {
+                embeddedLogo.Save(imageStream, System.Drawing.Imaging.ImageFormat.Png);
+                return iTextSharp.text.Image.GetInstance(imageStream.ToArray());
+            }
+        }
+
+        internal static void AddLogo(Document document, string imagePath, float maxWidth, float maxHeight, float rightMargin, float topMargin)
+        {
+            if (document == null)
+            {
+                throw new ArgumentNullException("document");
+            }
+
+            iTextSharp.text.Image logo = CreateLogo(imagePath);
+            logo.ScaleToFit(maxWidth, maxHeight);
+            logo.SetAbsolutePosition(
+                Math.Max(0, document.PageSize.Width - logo.ScaledWidth - rightMargin),
+                Math.Max(0, document.PageSize.Height - logo.ScaledHeight - topMargin));
+            document.Add(logo);
+        }
+
+        internal static void WritePdf(string filePath, Document document, Action<PdfWriter> addContent)
+        {
+            if (document == null)
+            {
+                throw new ArgumentNullException("document");
+            }
+            if (addContent == null)
+            {
+                throw new ArgumentNullException("addContent");
+            }
+
+            string fullPath = EnsureOutputPath(filePath);
+            using (FileStream output = new FileStream(fullPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                PdfWriter writer = PdfWriter.GetInstance(document, output);
+                document.Open();
+                try
+                {
+                    addContent(writer);
+                }
+                finally
+                {
+                    document.Close();
+                }
+            }
+        }
+
+        internal static void OpenFile(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath))
+            {
+                throw new ArgumentException("Le chemin du fichier est obligatoire.", "filePath");
+            }
+
+            string fullPath = Path.GetFullPath(filePath);
+            if (!File.Exists(fullPath))
+            {
+                throw new FileNotFoundException("Le fichier généré est introuvable.", fullPath);
+            }
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = fullPath,
+                UseShellExecute = true
+            });
         }
     }
 }

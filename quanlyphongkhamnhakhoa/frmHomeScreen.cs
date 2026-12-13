@@ -86,10 +86,12 @@ namespace PKNK_CNPM
             Button screenButton = new Button
             {
                 Name = "btnEcranAjoute" + index.ToString(CultureInfo.InvariantCulture),
-                Text = "     " + text,
+                Text = "         " + text,
                 Location = new Point(0, panel50.Bottom + btnNouveauTrimester.Bottom - panel50.Height + index * 44),
                 Size = new Size(405, 44),
                 TextAlign = ContentAlignment.MiddleLeft,
+                Image = Properties.Resources.encaissement_gestion,
+                ImageAlign = ContentAlignment.MiddleLeft,
                 Padding = new Padding(28, 0, 0, 0),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.Teal,

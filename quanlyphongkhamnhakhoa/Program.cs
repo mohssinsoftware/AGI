@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -50,6 +51,23 @@ namespace PKNK_CNPM
         [STAThread]
         static void Main()
         {
+            AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
+            {
+                AssemblyName requestedName = new AssemblyName(args.Name);
+                if (!string.Equals(requestedName.Name, "BouncyCastle.Cryptography", StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+
+                byte[] assemblyBytes = Properties.Resources.bouncyCastle;
+                if (assemblyBytes == null || assemblyBytes.Length == 0)
+                {
+                    throw new FileNotFoundException("La dépendance BouncyCastle requise par iTextSharp est introuvable.");
+                }
+
+                return Assembly.Load(assemblyBytes);
+            };
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             //Application.Run(new frmLoginPage());frmHomeScreen

@@ -76,7 +76,7 @@ namespace PKNK_CNPM.Forms
                     {
                         if (double.TryParse(row["Loyer"]?.ToString(), out double LoyerValue))
                         {
-                            row["Formatted Loyer"] = $"{LoyerValue:0.00} DH"; // Format with 2 decimal places
+                            row["Formatted Loyer"] = $"{LoyerValue:0.00}"; // Format with 2 decimal places
                         }
                         else
                         {
@@ -115,7 +115,7 @@ namespace PKNK_CNPM.Forms
                     {
                         if (double.TryParse(row["Loyer"]?.ToString(), out double LoyerValue))
                         {
-                            row["Formatted Loyer"] = $"{LoyerValue:0.00} DH"; // Format with 2 decimal places
+                            row["Formatted Loyer"] = $"{LoyerValue:0.00}"; // Format with 2 decimal places
                         }
                         else
                         {
@@ -1007,21 +1007,18 @@ namespace PKNK_CNPM.Forms
 
         private void ConvertDataViewToPDF(DataView dataView, string filePath, string imagePath)
         {
-            // Create a document
-            Document document = new Document(PageSize.A4, 30, 30, 10, 10);
-            PdfWriter writer = PdfWriter.GetInstance(document, new FileStream(filePath, FileMode.Create));
-            document.Open();
+            if (dataView == null || dataView.Table == null)
+            {
+                throw new ArgumentNullException("dataView");
+            }
 
-            try
+            Document document = new Document(PageSize.A4, 30, 30, 10, 10);
+            PdfFileUtilities.WritePdf(filePath, document, writer =>
             {
                 iTextSharp.text.Font headerFont = FontFactory.GetFont(FontFactory.COURIER_BOLD, 8);
                 iTextSharp.text.Font regularFont = FontFactory.GetFont(FontFactory.COURIER, 8);
 
-                // Load and place the image in the top-right corner
-                iTextSharp.text.Image logo = iTextSharp.text.Image.GetInstance(imagePath);
-                logo.ScaleToFit(80, 50); // Adjust the size of the image
-                logo.SetAbsolutePosition(document.PageSize.Width - logo.ScaledWidth -500, document.PageSize.Height - logo.ScaledHeight - 10);
-                document.Add(logo);
+                PdfFileUtilities.AddLogo(document, imagePath, 80, 50, 30, 10);
 
                 // Header
                 Paragraph header = new Paragraph("AGI - agence de gestion immobilière - SARL au capital de 240.000 dhs\n" +
@@ -1059,35 +1056,27 @@ namespace PKNK_CNPM.Forms
                 }
 
                 document.Add(pdfTable);
-                document.Close();
-                writer.Close();
-            }
-            catch (Exception ex)
-            {
-
-            }
+            });
         }
 
         private void button4_Click(object sender, EventArgs e)
         {
-            string PathComplet = PathListeRetard + $"/Liste_Retards_{DateTime.Today.ToString("yyyyMMdd")}.pdf";
-
-            ConvertDataViewToPDF(_dataTableRetard.DefaultView , PathComplet, "Logo_AGI_page-0001-removebg-preview.png");
-
-            ShowFile(PathComplet);
+            try
+            {
+                string outputPath = PdfFileUtilities.CreateOutputPath(PathListeRetard,
+                    "Liste_Retards_" + DateTime.Today.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + ".pdf");
+                ConvertDataViewToPDF(_dataTableRetard.DefaultView, outputPath, string.Empty);
+                ShowFile(outputPath);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Erreur lors de la génération du PDF des retards : " + ex.Message);
+            }
         }
 
         private void ShowFile(string pdfPath)
         {
-            try
-            {
-                WebBrowser WebBrowser1 = new WebBrowser();
-                WebBrowser1.Navigate(pdfPath);
-            }
-            catch
-            {
-
-            }
+            PdfFileUtilities.OpenFile(pdfPath);
         }
 
         private void Imprimer_Click(object sender, EventArgs e)
@@ -1106,9 +1095,6 @@ namespace PKNK_CNPM.Forms
                     string NomLoc = selectedRow1.Cells["Nom Locataire"].Value.ToString();
                     string Loyer   = selectedRow1.Cells["Loyer"].Value.ToString();
                     string Retard  = selectedRow1.Cells["Retards"].Value.ToString();
-
-                    // Remove the row from DataGridView
-                    GridViewLocataireRetard.Rows.Remove(selectedRow1);
 
                     // Define the SQL query with a WHERE clause to filter by the selected "code loc"
                     string selectQuery = "SELECT [CODE GER], [CHARGE], [Loyer], [datloc], [nom loc], [TAXE], [adresse], [Champ1] " +
@@ -1171,22 +1157,29 @@ namespace PKNK_CNPM.Forms
                             }
                             else
                             {
-                                MessageBox.Show("No data found for the selected locataire.");
+                                MessageBox.Show("Aucune donnée trouvée pour le locataire sélectionné.");
+                                return;
                             }
                         }
                     }
 
                     DataView dataView = new DataView(dataTable);
+                    if (dataView.Count == 0)
+                    {
+                        MessageBox.Show("Aucune donnée à imprimer pour le locataire sélectionné.");
+                        return;
+                    }
                     DataRowView selectedRow = dataView[0];
 
-                    string outputPath = PathRetardLocataire+$"/Locataire_{NomLoc}_Retards{DateTime.Today.ToString("yyyyMMdd")}.pdf";
-                    ConvertRowToPDF(selectedRow, outputPath, "Logo_AGI_page-0001-removebg-preview.png");
+                    string outputPath = PdfFileUtilities.CreateOutputPath(PathRetardLocataire,
+                        "Locataire_" + NomLoc + "_Retards" + DateTime.Today.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + ".pdf");
+                    ConvertRowToPDF(selectedRow, outputPath, string.Empty);
 
                     ShowFile(outputPath);
                 }
                 catch (Exception ex)
                 {
-                    //MessageBox.Show();
+                    MessageBox.Show("Erreur lors de la génération du PDF du locataire : " + ex.Message);
                 }
                 finally
                 {
@@ -1204,21 +1197,18 @@ namespace PKNK_CNPM.Forms
 
         private void ConvertRowToPDF(DataRowView row, string filePath, string imagePath)
         {
-            // Create a document
-            Document document = new Document(PageSize.A4, 30, 30, 10, 10);
-            PdfWriter writer = PdfWriter.GetInstance(document, new FileStream(filePath, FileMode.Create));
-            document.Open();
+            if (row == null || row.DataView == null || row.DataView.Table == null)
+            {
+                throw new ArgumentNullException("row");
+            }
 
-            try
+            Document document = new Document(PageSize.A4, 30, 30, 10, 10);
+            PdfFileUtilities.WritePdf(filePath, document, writer =>
             {
                 iTextSharp.text.Font headerFont = FontFactory.GetFont(FontFactory.COURIER_BOLD, 8);
                 iTextSharp.text.Font regularFont = FontFactory.GetFont(FontFactory.COURIER, 8);
 
-                // Load and place the image in the top-right corner
-                iTextSharp.text.Image logo = iTextSharp.text.Image.GetInstance(imagePath);
-                logo.ScaleToFit(80, 50); // Adjust the size of the image
-                logo.SetAbsolutePosition(document.PageSize.Width - logo.ScaledWidth - 500, document.PageSize.Height - logo.ScaledHeight - 10);
-                document.Add(logo);
+                PdfFileUtilities.AddLogo(document, imagePath, 80, 50, 30, 10);
 
                 // Header
                 Paragraph header = new Paragraph("AGI - agence de gestion immobilière - SARL au capital de 240.000 dhs\n" +
@@ -1252,13 +1242,7 @@ namespace PKNK_CNPM.Forms
                 }
 
                 document.Add(pdfTable);
-                document.Close();
-                writer.Close();
-            }
-            catch (Exception ex)
-            {
-
-            }
+            });
         }
 
         private void MAJCodeLocataire_KeyDown(object sender, KeyEventArgs e)

@@ -7,6 +7,7 @@ using System.Data;
 
 using System.Data.OleDb;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -346,7 +347,7 @@ namespace PKNK_CNPM.Forms
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Error loading date location data: " + ex.Message);
+                throw new InvalidOperationException("Erreur lors du chargement des locations de la gérance.", ex);
             }
             finally
             {
@@ -446,25 +447,21 @@ namespace PKNK_CNPM.Forms
 
                             if (dataTable.Rows.Count > 0)
                             {
-                                for (int i = 0; i < dataTable.Rows.Count; i++)
+                                foreach (DataRow payment in dataTable.Rows)
                                 {
-                                    DataRow row = dataTable.Rows[i];
-
-                                    int FinPeriode = Convert.ToInt32(row["intitulé"].ToString());
-
-
-                                    DateTime DateLocation = Convert.ToDateTime(RowLocataire["datloc"].ToString());
-
+                                    int paidMonth = Convert.ToInt32(payment["intitulé"], CultureInfo.CurrentCulture);
+                                    if (!payment.IsNull("total"))
+                                    {
+                                        ListMontantPay += Convert.ToDouble(payment["total"], CultureInfo.CurrentCulture);
+                                    }
                                     if (Debut == Fin)
                                     {
                                         ListPerdioPay = Debut + "/" + getLast2Yers(DateTime.Today.Year);
-                                        ListMontantPay = total;
                                     }
-                                    else if (Fin > Debut)
+                                    else
                                     {
                                         ListPerdioPay = Debut + "/" + getLast2Yers(DateTime.Today.Year) + " au " +
-                                        FinPeriode + "/" + getLast2Yers(DateTime.Today.Year);
-                                        ListMontantPay = (ListMontantPay + total);
+                                        paidMonth + "/" + getLast2Yers(DateTime.Today.Year);
                                     }
                                 }
 
@@ -480,7 +477,7 @@ namespace PKNK_CNPM.Forms
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Error loading Coproprietaire data: " + ex.Message);
+                throw new InvalidOperationException("Erreur lors du chargement des encaissements des locataires.", ex);
             }
             finally
             {
@@ -526,36 +523,29 @@ namespace PKNK_CNPM.Forms
 
         private double CalculateTotalSum(DataTable DTLocataire, string ColumnName)
         {
-            double totalSum = 0;
-
-            try
+            if (DTLocataire == null)
             {
-
-                foreach (DataRow row in DTLocataire.Rows)
-                {
-                    string listMontantPay = row[ColumnName].ToString();
-                    if (string.IsNullOrWhiteSpace(listMontantPay))
-                    {
-                        continue;
-                    }
-                    string[] montantArray = listMontantPay.Split(',');
-
-                    totalSum += montantArray
-                        .Select(montant => double.TryParse(montant.Trim(), out double value) ? value : 0)
-                        .Sum();
-                }
+                throw new ArgumentNullException("DTLocataire");
             }
-            catch (Exception ex)
+            if (!DTLocataire.Columns.Contains(ColumnName))
             {
+                throw new ArgumentException("La colonne de montant est introuvable : " + ColumnName, "ColumnName");
+            }
 
+            double totalSum = 0;
+            foreach (DataRow row in DTLocataire.Rows)
+            {
+                if (!row.IsNull(ColumnName))
+                {
+                    totalSum += Convert.ToDouble(row[ColumnName], CultureInfo.CurrentCulture);
+                }
             }
             return totalSum;
         }
 
         private List<string> GetTVACommission(string Codeger)
         {
-            List<string> TVAcommision = new List<string>();
-
+            DataTable dataTable = new DataTable();
             try
             {
                 string selectQuery_loc_encs = "SELECT [comission], [TVA] FROM [ger] WHERE [CODE GER] = ?";
@@ -567,24 +557,13 @@ namespace PKNK_CNPM.Forms
 
                 using (OleDbCommand command_loc_encs = new OleDbCommand(selectQuery_loc_encs, _connection))
                 {
-                    DataTable dataTable = new DataTable();
                     command_loc_encs.Parameters.Add(new OleDbParameter("?", Codeger));
 
                     using (OleDbDataAdapter adapter = new OleDbDataAdapter(command_loc_encs))
                     {
                         adapter.Fill(dataTable);
-
-                        for (int i = 0; i < dataTable.Rows.Count; i++)
-                        {
-                            TVAcommision.Add(dataTable.Rows[0]["TVA"].ToString());
-                            TVAcommision.Add(dataTable.Rows[0]["comission"].ToString());
-                        }
                     }
                 }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Error loading date location data: " + ex.Message);
             }
             finally
             {
@@ -593,57 +572,42 @@ namespace PKNK_CNPM.Forms
                     _connection.Close();
                 }
             }
-            return TVAcommision;
+
+            if (dataTable.Rows.Count == 0)
+            {
+                throw new InvalidOperationException("Aucun taux de TVA ou de commission n'est configuré pour cette gérance.");
+            }
+
+            return new List<string>
+            {
+                dataTable.Rows[0]["TVA"].ToString(),
+                dataTable.Rows[0]["comission"].ToString()
+            };
         }
 
         private double getMontantVirement(string Codeger, string NomCopor, int Deb, int Fin, string Part)
         {
-            double result = 0;
-            double PartDouble = 0;
-            try
+            List<string> settings = GetTVACommission(Codeger);
+            double TVA = Convert.ToDouble(settings[0], CultureInfo.CurrentCulture);
+            double commission = Convert.ToDouble(settings[1], CultureInfo.CurrentCulture);
+
+            string[] parts = (Part ?? string.Empty).Replace("%", "").Trim().Split('/');
+            if (parts.Length != 2)
             {
-                List<string> LstTVAcomm = GetTVACommission(Codeger);
-                double TVA = Convert.ToDouble(LstTVAcomm[0].ToString());
-                double comm = Convert.ToDouble(LstTVAcomm[1].ToString());
-
-                double depend = (TVA + comm);
-
-                try
-                {
-                    string cleanedInput = Part.Replace("%", "").Trim();
-                    string[] parts = cleanedInput.Split('/');
-                    if (parts.Length == 2)
-                    {
-                        double numerator = double.Parse(parts[0]);
-                        double denominator = double.Parse(parts[1]);
-                        PartDouble = numerator / denominator;
-                    }
-                    else
-                    {
-                        Console.WriteLine("Merci de vérifier la part de " + NomCopor + "dans votre base de données !");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine("Merci de vérifier la part de " + NomCopor + "dans votre base de données !");
-                }
-
-                DataTable DT_Locataires = GetDatLocation(Codeger);
-
-                DataTable DTLocataire = GetEncaissementLocataire(Codeger, Deb, Fin, DT_Locataires);
-
-                double TotalPay = CalculateTotalSum(DTLocataire, "ListMontantPay");
-
-                TotalPay = (TotalPay - depend);
-
-                result = (TotalPay * PartDouble);
-            }
-            catch
-            {
-
+                throw new InvalidOperationException("La part de " + NomCopor + " doit être au format numérateur/dénominateur.");
             }
 
-            return result;
+            double numerator = Convert.ToDouble(parts[0], CultureInfo.InvariantCulture);
+            double denominator = Convert.ToDouble(parts[1], CultureInfo.InvariantCulture);
+            if (denominator == 0)
+            {
+                throw new InvalidOperationException("Le dénominateur de la part de " + NomCopor + " est nul.");
+            }
+
+            DataTable locations = GetDatLocation(Codeger);
+            DataTable payments = GetEncaissementLocataire(Codeger, Deb, Fin, locations);
+            double totalPaid = CalculateTotalSum(payments, "ListMontantPay");
+            return (totalPaid - TVA - commission) * (numerator / denominator);
         }
 
         private string getMaxId()
@@ -672,22 +636,15 @@ namespace PKNK_CNPM.Forms
 
                         if (dataTable_ID_Credit.Rows.Count > 0)
                         {
-                            // Assuming you want to show the first row's data
-                            DataRow row = dataTable_ID_Credit.Rows[0];
-                            int Res_Int = Convert.ToInt32(row["N°"].ToString());
-                            Res_Int++;
-                            MAX_ID_Virement = Res_Int.ToString();
-                        }
-                        else
-                        {
-                            // MessageBox.Show("Impossible de récupérer le MAX N° Crédit !!");
+                            object currentValue = dataTable_ID_Credit.Rows[0]["N°"];
+                            if (currentValue != DBNull.Value)
+                            {
+                                int currentId = Convert.ToInt32(currentValue, CultureInfo.InvariantCulture);
+                                MAX_ID_Virement = (currentId + 1).ToString(CultureInfo.InvariantCulture);
+                            }
                         }
                     }
                 }
-            }
-            catch (Exception ex)
-            {
-                //MessageBox.Show("La table des Virement dans la base de données est vide, le numéro de virement sera être 1 " + ex.Message);
             }
             finally
             {
@@ -700,11 +657,8 @@ namespace PKNK_CNPM.Forms
             return MAX_ID_Virement;
         }
 
-        private void fnAjouter(string CodeGer, string NomGer, string Montant, string Banque)
+        private void fnAjouter(string IdVirement, string CodeGer, string NomGer, decimal Montant, string Banque)
         {
-            string MAX_ID_Virement = "0";
-            MAX_ID_Virement =  getMaxId();
-
             try
             {
                 string insertQuery = "INSERT INTO recap_ord_virm ([N°], [code_ger], [nom_ger],  [date], [banque], [montant]) " +
@@ -712,116 +666,125 @@ namespace PKNK_CNPM.Forms
 
                 using (OleDbCommand cmd = new OleDbCommand(insertQuery, _connection))
                 {
-                    cmd.Parameters.AddWithValue("@N", MAX_ID_Virement);
+                    cmd.Parameters.AddWithValue("@N", IdVirement);
                     cmd.Parameters.AddWithValue("@codeGer", CodeGer);
                     cmd.Parameters.AddWithValue("@NomGer", NomGer);
-                    cmd.Parameters.AddWithValue("@date", DateTime.Today.ToString("yyyy/MM/dd"));
+                    cmd.Parameters.AddWithValue("@date", DateTime.Today);
                     cmd.Parameters.AddWithValue("@baqnue", Banque);
                     cmd.Parameters.AddWithValue("@montant", Montant);
-                    //Add more parameters as needed
 
                     if (_connection.State != ConnectionState.Open)
                     {
-                        _connection.Open(); // Open the connection
+                        _connection.Open();
                     }
                     cmd.ExecuteNonQuery();
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Veuillez verifier Votre system les insértions des virement ne fonctionne pas ! : " + ex.Message);
+                throw new InvalidOperationException("Erreur lors de l'enregistrement du récapitulatif du virement.", ex);
             }
             finally
             {
-                _connection.Close();
+                if (_connection.State == ConnectionState.Open)
+                {
+                    _connection.Close();
+                }
             }
         }
 
         private void btnGenerateOrderVirement_Click(object sender, EventArgs e)
         {
+            string SelDebut_ = SelDebut.SelectedItem == null ? null : SelDebut.SelectedItem.ToString();
+            string SelFin_ = SelFin.SelectedItem == null ? null : SelFin.SelectedItem.ToString();
+            int iSelDebut_;
+            int iSelFin_;
+            if (!int.TryParse(SelDebut_, out iSelDebut_) || !int.TryParse(SelFin_, out iSelFin_))
+            {
+                MessageBox.Show("Veuillez sélectionner le début et la fin de la période.");
+                return;
+            }
+
+            if (iSelDebut_ > iSelFin_)
+            {
+                MessageBox.Show("Le début de la période doit être inférieur ou égal à la fin.");
+                return;
+            }
+
+            var selectedRows = new List<DataRow>();
+            foreach (DataGridViewRow row in DataGridViewListGerance.Rows)
+            {
+                object selectedValue = row.Cells["Select"].Value;
+                if (!row.IsNewRow && row.DataBoundItem is DataRowView && selectedValue != null &&
+                    selectedValue != DBNull.Value && Convert.ToBoolean(selectedValue))
+                {
+                    selectedRows.Add(((DataRowView)row.DataBoundItem).Row);
+                }
+            }
+
+            if (selectedRows.Count == 0)
+            {
+                MessageBox.Show("Veuillez sélectionner au moins un copropriétaire.");
+                return;
+            }
+
+            int generatedCount = 0;
             try
             {
-
-                string SelDebut_ = SelDebut.SelectedItem?.ToString();
-                string SelFin_ = SelFin.SelectedItem?.ToString();
-
-                if (SelDebut.SelectedItem != "" && SelFin.SelectedItem != "")
+                foreach (DataRow row in selectedRows)
                 {
-                    int iSelDebut_ = Convert.ToInt32(SelDebut_);
-                    int iSelFin_ = Convert.ToInt32(SelFin_);
+                    string Codeger = row["Code Gerance"].ToString();
+                    string NomCopor = row["Nom Proprietaire"].ToString();
+                    string Banque = row["Banque"].ToString();
+                    string Compte = row["Compte"].ToString();
+                    string Part = row["Part"].ToString();
 
-                    if (iSelDebut_ > iSelFin_)
+                    double MontantVir = getMontantVirement(Codeger, NomCopor, iSelDebut_, iSelFin_, Part);
+                    if (MontantVir <= 0)
                     {
-                        MessageBox.Show("début de période doit être toujours supérieur à fin de période !");
-                        return;
+                        MessageBox.Show("Le copropriétaire " + NomCopor + " n'a aucun montant à verser.");
+                        continue;
                     }
 
-                    var selectedRows = new List<DataRow>();
+                    decimal montantDecimal = decimal.Round(Convert.ToDecimal(MontantVir), 2, MidpointRounding.AwayFromZero);
+                    long integerPart = decimal.ToInt64(decimal.Truncate(montantDecimal));
+                    int decimalPart = decimal.ToInt32((montantDecimal - integerPart) * 100m);
+                    string MontantString = NumberToWords(integerPart);
+                    string MontantCentim = decimalPart == 0 ? string.Empty : NumberToWords(decimalPart);
+                    string PathComplet = PdfFileUtilities.CreateOutputPath(VirementPath,
+                        "OrderVirement_" + Codeger + "_" + NomCopor + ".pdf");
+                    string IdVirement = getMaxId();
 
-                    foreach (DataGridViewRow row in DataGridViewListGerance.Rows)
+                    GeneratePdfTable(PathComplet, Codeger, NomCopor, Banque, Compte, (double)montantDecimal,
+                        iSelDebut_, iSelFin_, MontantString, MontantCentim, IdVirement);
+                    fnAjouter(IdVirement, Codeger, NomCopor, montantDecimal, Banque);
+                    generatedCount++;
+
+                    try
                     {
-                        if (Convert.ToBoolean(row.Cells["Select"].Value) == true)
-                        {
-                            selectedRows.Add(((DataRowView)row.DataBoundItem).Row);
-                        }
+                        ShowFile(PathComplet);
                     }
-
-                    foreach (var row in selectedRows)
+                    catch (Exception ex)
                     {
-                        string Codeger = row["Code Gerance"].ToString();
-                        string NomCopor = row["Nom Proprietaire"].ToString();
-                        string Banque = row["Banque"].ToString();
-                        string Compte = row["Compte"].ToString();
-                        string Part = row["Part"].ToString();
-
-                        double MontantVir = getMontantVirement(Codeger, NomCopor, iSelDebut_, iSelFin_, Part);
-
-                        int integerPart = (int)MontantVir;
-                        int decimalPart = (int)((MontantVir - integerPart) * 100);
-
-                        string MontantString = NumberToWords(integerPart);
-                        string MontantCentim = NumberToWords(decimalPart);
-
-                        string PathComplet = VirementPath + @"\OrderVirement_" + Codeger + "_" + NomCopor + ".pdf";
-
-                        string IdVirement = getMaxId();
-
-                       //GeneratePdfTable(PathComplet, Codeger, NomCopor, Banque, Compte, MontantVir, iSelDebut_, iSelFin_, MontantString, MontantCentim, IdVirement);
-
-                        if (MontantVir <= 0)
-                        {
-                            MessageBox.Show("Le copropriétaire " + NomCopor + " n'a aucun montant à verser !");
-                        }
-                        else
-                        {
-                            GeneratePdfTable(PathComplet, Codeger, NomCopor, Banque, Compte, MontantVir, iSelDebut_, iSelFin_, MontantString, MontantCentim, IdVirement);
-                            fnAjouter(Codeger, NomCopor, MontantVir.ToString(), Banque);
-                            ShowFile(PathComplet);
-                        }
+                        MessageBox.Show("L'ordre a été créé, mais ne peut pas être ouvert : " + ex.Message);
                     }
-                }
-                else
-                {
-                    MessageBox.Show("Merci de sélectionner au moins un Coproprietaire ! Erreur: ");
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Merci de sélectionner au moins un Coproprietaire ! Erreur: " + ex.Message);
+                MessageBox.Show("Erreur lors de la génération des ordres de virement : " + ex.Message);
+                return;
+            }
+
+            if (generatedCount > 0)
+            {
+                MessageBox.Show(generatedCount + " ordre(s) de virement généré(s) dans : " + VirementPath);
             }
         }
 
         private void ShowFile(string pdfPath)
         {
-            try
-            {
-                WebBrowser WebBrowser1 = new WebBrowser();
-                WebBrowser1.Navigate(pdfPath);
-            }
-            catch
-            {
-
-            }
+            PdfFileUtilities.OpenFile(pdfPath);
         }
 
         static string NumberToWords(long number)
@@ -882,27 +845,30 @@ namespace PKNK_CNPM.Forms
 
         public void GeneratePdfTable(string filePath, string CodeGer, string NomCop, string Banque, string Compte, double MontantVir, int Deb, int Fin, string MontantString, string MontantCentim, string IdVirement)
         {
-            Document document = new Document(PageSize.A4);
-
-            if (MontantCentim != "")
+            if (MontantVir <= 0)
             {
-                MontantCentim = "et "+ MontantCentim + " cts";
+                throw new ArgumentOutOfRangeException("MontantVir", "Le montant du virement doit être positif.");
             }
 
-            try 
-            {   
-                string Mois = "mois "+ Deb + "/" + getLast2Yers(DateTime.Today.Year) + "";
+            Document document = new Document(PageSize.A4);
 
-                if (Deb < Fin)
+            if (!string.IsNullOrWhiteSpace(MontantCentim))
+            {
+                MontantCentim = "et " + MontantCentim + " cts";
+            }
+
+            string Mois = "mois " + Deb + "/" + getLast2Yers(DateTime.Today.Year);
+
+            if (Deb < Fin)
+            {
+                for (int i = Deb + 1; i <= Fin; i++)
                 {
-                    for(int i = Deb+1; i <= Fin; i++)
-                    {
-                        Mois = Mois + " et "+ i + "/" + getLast2Yers(DateTime.Today.Year) + "";
-                    }
+                    Mois = Mois + " et " + i + "/" + getLast2Yers(DateTime.Today.Year);
                 }
+            }
 
-                PdfWriter.GetInstance(document, new FileStream(filePath, FileMode.Create));
-                document.Open();
+            PdfFileUtilities.WritePdf(filePath, document, writer =>
+            {
 
                 // Define custom font
                 var titleFont = FontFactory.GetFont(FontFactory.COURIER_BOLD, 12, BaseColor.BLACK);
@@ -925,17 +891,7 @@ namespace PKNK_CNPM.Forms
                 // Footer with date
                 document.Add(new Paragraph("\n\n\n", titleFont));
                 document.Add(new Paragraph($"Casablanca le "+ DateTime.Today.ToString("yyyy/MM/dd") +"\n", normalFont));
-
-                Console.WriteLine("fichier d'Order de virement généré avec succès dans le Path : " + filePath);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("Error: " + ex.Message);
-            }
-            finally
-            {
-                document.Close();
-            }
+            });
         }
 
     }

@@ -69,6 +69,20 @@ namespace PKNK_CNPM.Properties {
                 return ((System.Drawing.Bitmap)(obj));
             }
         }
+
+        internal static System.Drawing.Bitmap agiLogo {
+            get {
+                object obj = ResourceManager.GetObject("agiLogo", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+
+        internal static byte[] bouncyCastle {
+            get {
+                object obj = ResourceManager.GetObject("bouncyCastle", resourceCulture);
+                return ((byte[])(obj));
+            }
+        }
         
         /// <summary>
         ///   Recherche une ressource localisée de type System.Drawing.Bitmap.

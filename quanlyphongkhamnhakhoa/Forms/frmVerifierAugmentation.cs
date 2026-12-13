@@ -103,7 +103,7 @@ namespace PKNK_CNPM.Forms
                             prochaineMontant = Loyer + (Loyer * 0.50m); // 50% augmentation
                         }
                         // Assign the calculated Prochaine Montant to the new column
-                        row["Prochaine Montant"] = prochaineMontant.ToString() + " DH";
+                        row["Prochaine Montant"] = prochaineMontant.ToString();
                     }
                 }
 
@@ -113,7 +113,7 @@ namespace PKNK_CNPM.Forms
                     {
                         if (double.TryParse(row["Loyer"]?.ToString(), out double LoyerValue))
                         {
-                            row["Formatted Loyer"] = $"{LoyerValue:0.00} DH"; // Format with 2 decimal places
+                            row["Formatted Loyer"] = $"{LoyerValue:0.00}"; // Format with 2 decimal places
                         }
                         else
                         {

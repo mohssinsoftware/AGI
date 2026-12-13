@@ -62,7 +62,7 @@ namespace PKNK_CNPM.Forms
                     {
                         if (double.TryParse(row["Montant"]?.ToString(), out double Montant))
                         {
-                            row["Formatted Montant"] = $"{Montant:0.00} DH"; // Format with 2 decimal places
+                            row["Formatted Montant"] = $"{Montant:0.00}"; // Format with 2 decimal places
                         }
                         else
                         {
