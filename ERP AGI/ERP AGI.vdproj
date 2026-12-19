@@ -1008,7 +1008,7 @@
                     "Attributes" = "3:512"
                     }
                 }
-            "SourcePath" = "8:BouncyCastle.Cryptography.dll"
+            "SourcePath" = "8:..\\packages\\BouncyCastle.Cryptography.2.5.0\\lib\\net461\\BouncyCastle.Cryptography.dll"
             "TargetName" = "8:"
             "Tag" = "8:"
             "Folder" = "8:_72CF72208D224CB1B760EC70F143E383"
@@ -1354,7 +1354,7 @@
                     "Attributes" = "3:512"
                     }
                 }
-            "SourcePath" = "8:..\\quanlyphongkhamnhakhoa\\bin\\Debug\\BouncyCastle.Cryptography.dll"
+            "SourcePath" = "8:..\\packages\\BouncyCastle.Cryptography.2.5.0\\lib\\net461\\BouncyCastle.Cryptography.dll"
             "TargetName" = "8:"
             "Tag" = "8:"
             "Folder" = "8:_72CF72208D224CB1B760EC70F143E383"
@@ -2325,7 +2325,7 @@
             }
             "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_FCDFAF4704DB4DB8B784B28310C87B99"
             {
-            "SourcePath" = "8:..\\quanlyphongkhamnhakhoa\\bin\\Debug\\BouncyCastle.Cryptography.xml"
+            "SourcePath" = "8:..\\packages\\BouncyCastle.Cryptography.2.5.0\\lib\\net461\\BouncyCastle.Cryptography.xml"
             "TargetName" = "8:BouncyCastle.Cryptography.xml"
             "Tag" = "8:"
             "Folder" = "8:_72CF72208D224CB1B760EC70F143E383"
